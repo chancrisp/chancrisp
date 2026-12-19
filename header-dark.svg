@@ -1,44 +1,92 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 210" width="840" height="210" role="img" aria-label="Chandler Crisp terminal profile card">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 840 238" width="840" height="238" role="img" aria-label="Chandler Crisp terminal profile card">
   <defs>
     <style>
       .mono {
         font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       }
+      @keyframes blink {
+        0%, 49% { opacity: 1; }
+        50%, 100% { opacity: 0; }
+      }
+      .cursor {
+        animation: blink 1.15s infinite;
+      }
     </style>
+    <pattern id="grid-dark" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="0.75" fill="#21262d" />
+    </pattern>
+    <linearGradient id="accent-dark" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#58a6ff" />
+      <stop offset="100%" stop-color="#7ee787" />
+    </linearGradient>
+    <radialGradient id="glow-dark" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#58a6ff" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#58a6ff" stop-opacity="0" />
+    </radialGradient>
   </defs>
 
   <!-- Window frame -->
-  <rect x="0.5" y="0.5" width="839" height="209" rx="10" fill="#0d1117" stroke="#30363d" stroke-width="1" />
+  <rect x="0.5" y="0.5" width="839" height="237" rx="10" fill="#0d1117" stroke="#30363d" stroke-width="1" />
+  <rect x="1" y="34" width="838" height="202" rx="9" fill="url(#grid-dark)" />
 
   <!-- Title bar -->
   <path d="M1 10.5 A9.5 9.5 0 0 1 10.5 1 H829.5 A9.5 9.5 0 0 1 839 10.5 V34 H1 Z" fill="#161b22" />
   <line x1="1" y1="34" x2="839" y2="34" stroke="#30363d" stroke-width="1" />
 
-  <!-- Window controls -->
-  <circle cx="20" cy="17.5" r="5" fill="#30363d" />
-  <circle cx="36" cy="17.5" r="5" fill="#30363d" />
-  <circle cx="52" cy="17.5" r="5" fill="#30363d" />
-  <text x="420" y="21.5" text-anchor="middle" class="mono" font-size="12" fill="#8b949e">chancrisp@dev — ~</text>
+  <!-- Window controls & title -->
+  <circle cx="20" cy="17.5" r="4.5" fill="#30363d" />
+  <circle cx="35" cy="17.5" r="4.5" fill="#30363d" />
+  <circle cx="50" cy="17.5" r="4.5" fill="#30363d" />
+  <text x="420" y="21.5" text-anchor="middle" class="mono" font-size="11.5" fill="#8b949e">chancrisp@dev — ~</text>
+  <text x="816" y="21.5" text-anchor="end" class="mono" font-size="11" fill="#484f58">NC, USA</text>
 
-  <!-- Prompt -->
-  <text x="28" y="68" class="mono" font-size="14" font-weight="600">
+  <!-- Left geometric mark (isometric nested cube) -->
+  <circle cx="106" cy="134" r="64" fill="url(#glow-dark)" />
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <!-- Outer cube faces -->
+    <polygon points="106,88 146,111 106,134 66,111" fill="#58a6ff" fill-opacity="0.12" />
+    <polygon points="66,111 106,134 106,180 66,157" fill="#58a6ff" fill-opacity="0.06" />
+    <polygon points="146,111 146,157 106,180 106,134" fill="#7ee787" fill-opacity="0.05" />
+
+    <!-- Outer wireframe -->
+    <polygon points="106,88 146,111 146,157 106,180 66,157 66,111" fill="none" stroke="url(#accent-dark)" stroke-width="1.5" />
+    <line x1="66" y1="111" x2="106" y2="134" stroke="#58a6ff" stroke-opacity="0.65" stroke-width="1.2" />
+    <line x1="146" y1="111" x2="106" y2="134" stroke="#7ee787" stroke-opacity="0.55" stroke-width="1.2" />
+    <line x1="106" y1="134" x2="106" y2="180" stroke="#58a6ff" stroke-opacity="0.55" stroke-width="1.2" />
+
+    <!-- Inner nested wireframe -->
+    <polygon points="106,112 125,123 125,145 106,156 87,145 87,123" fill="none" stroke="#8b949e" stroke-opacity="0.45" stroke-width="1" stroke-dasharray="2.5 2.5" />
+
+    <!-- Vertex accents -->
+    <circle cx="106" cy="88" r="2.5" fill="#58a6ff" />
+    <circle cx="106" cy="134" r="2.5" fill="#7ee787" />
+    <circle cx="106" cy="180" r="2.5" fill="#58a6ff" />
+  </g>
+
+  <!-- Vertical divider -->
+  <line x1="196" y1="54" x2="196" y2="216" stroke="#21262d" stroke-width="1" />
+
+  <!-- Right terminal block -->
+  <text x="224" y="72" class="mono" font-size="13.5" font-weight="600">
     <tspan fill="#7ee787">$</tspan>
     <tspan fill="#e6edf3"> whoami</tspan>
   </text>
-  <text x="28" y="92" class="mono" font-size="14" fill="#e6edf3" font-weight="600">
-    Chandler Crisp <tspan fill="#8b949e" font-weight="400">— North Carolina, USA</tspan>
+  <text x="224" y="98" class="mono" font-size="16" fill="#f0f6fc" font-weight="700">
+    Chandler Crisp <tspan font-size="13" fill="#8b949e" font-weight="400">@chancrisp</tspan>
   </text>
 
-  <!-- Divider -->
-  <line x1="28" y1="108" x2="812" y2="108" stroke="#21262d" stroke-width="1" />
+  <line x1="224" y1="114" x2="812" y2="114" stroke="#21262d" stroke-width="1" />
 
-  <!-- Key / Value rows -->
-  <text x="28" y="134" class="mono" font-size="13.5" fill="#58a6ff">focus</text>
-  <text x="150" y="134" class="mono" font-size="13.5" fill="#c9d1d9">Desktop software, web apps, tools, and interactive 3D</text>
+  <text x="224" y="139" class="mono" font-size="13.5" fill="#58a6ff">focus</text>
+  <text x="330" y="139" class="mono" font-size="13.5" fill="#c9d1d9">Desktop software, web apps, tools, and 3D</text>
 
-  <text x="28" y="160" class="mono" font-size="13.5" fill="#58a6ff">approach</text>
-  <text x="150" y="160" class="mono" font-size="13.5" fill="#c9d1d9">Fast, self-contained software with clean UX</text>
+  <text x="224" y="163" class="mono" font-size="13.5" fill="#58a6ff">craft</text>
+  <text x="330" y="163" class="mono" font-size="13.5" fill="#c9d1d9">Fast, self-contained software with clean UX</text>
 
-  <text x="28" y="186" class="mono" font-size="13.5" fill="#58a6ff">site</text>
-  <text x="150" y="186" class="mono" font-size="13.5" fill="#7ee787">chandlercrisp.com</text>
+  <text x="224" y="187" class="mono" font-size="13.5" fill="#58a6ff">web</text>
+  <text x="330" y="187" class="mono" font-size="13.5" fill="#7ee787">chandlercrisp.com</text>
+
+  <!-- Live prompt cursor -->
+  <text x="224" y="216" class="mono" font-size="13.5" font-weight="600" fill="#7ee787">$</text>
+  <rect x="240" y="204" width="8" height="14" rx="1.5" fill="#58a6ff" class="cursor" />
 </svg>
