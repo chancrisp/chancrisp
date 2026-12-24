@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   render:
-    if: github.repository == 'chancrisp/chancrisp' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || vars.MARS_PAGES_ENABLED == 'true')
+    if: github.repository == 'chancrisp/chancrisp' && github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || vars.MARS_PAGES_ENABLED == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -34,13 +34,17 @@ jobs:
         run: node --test scripts/*.test.mjs
       - name: Render from the public calendar
         run: |
-          node scripts/mars.mjs
           mkdir public
-          cp mars.svg mars-still.svg public/
+          node scripts/mars.mjs --pages
           python3 - <<'PY'
           from pathlib import Path
           from xml.etree import ElementTree
-          for file in Path('public').glob('*.svg'):
+          files = sorted(Path('public').iterdir())
+          if [file.name for file in files] != ['mars-still.svg', 'mars.svg']:
+              raise ValueError('Expected only the two freshly rendered rover images')
+          for file in files:
+              if file.is_symlink() or not file.is_file():
+                  raise ValueError(f'Unexpected output type for {file}')
               svg = ElementTree.parse(file).getroot()
               cells = svg.find(".//*[@id='calendar']")
               if cells is None or not 365 <= len(cells) <= 371:
@@ -53,7 +57,7 @@ jobs:
 
   publish:
     needs: render
-    if: vars.MARS_PAGES_ENABLED == 'true'
+    if: needs.render.result == 'success' && github.repository == 'chancrisp/chancrisp' && github.ref == 'refs/heads/main' && vars.MARS_PAGES_ENABLED == 'true'
     permissions:
       pages: write
       id-token: write

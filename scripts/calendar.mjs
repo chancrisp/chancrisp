@@ -48,7 +48,8 @@ export function parseActivity(html) {
       continue;
     }
     const date = ids.get(id);
-    const match = /^(?:(No|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+) contributions|(1) contribution) on ([A-Z][a-z]+ \d{1,2})(?:st|nd|rd|th)\.$/.exec(text.trim());
+    const normalized = text.trim().replace(/\s+/g, ' ');
+    const match = /^(?:(No|[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+) contributions|(1) contribution) on ([A-Z][a-z]+ \d{1,2})(?:st|nd|rd|th)\.$/.exec(normalized);
     const label = new Date(date).toLocaleDateString('en-US', {month: 'long', day: 'numeric', timeZone: 'UTC'});
     if (!match || match[1] === '1' || match[3] !== label || counts.has(date)) {
       throw new Error('Malformed, mismatched or duplicate tool-tip for ' + date);
@@ -76,8 +77,8 @@ export async function publicCalendar() {
   const days = parseActivity(html);
 
   // The page states its own range and total, which expose days lost from either end.
-  const from = /\sdata-from="(\d{4}-\d\d-\d\d)[ "]/.exec(html)?.[1];
-  const to = /\sdata-to="(\d{4}-\d\d-\d\d)[ "]/.exec(html)?.[1];
+  const from = attribute(html, 'data-from')?.split(' ')[0];
+  const to = attribute(html, 'data-to')?.split(' ')[0];
   if (days[0].date !== from || days.at(-1).date !== to) {
     throw new Error('Calendar days do not match the published range');
   }
@@ -86,7 +87,7 @@ export async function publicCalendar() {
   if (Math.abs(Date.parse(today) - Date.parse(to)) > 86400000) {
     throw new Error('Calendar is stale: it ends on ' + to);
   }
-  const total = /(No|\d[\d,]*)\s+contributions?\s+in the last year/.exec(html)?.[1];
+  const total = /\b(No|\d[\d,]*)\s+contributions?\s+in the last year/.exec(html)?.[1];
   if (!total || readCount(total) !== days.reduce((sum, day) => sum + day.count, 0)) {
     throw new Error('Daily counts do not match the published total');
   }

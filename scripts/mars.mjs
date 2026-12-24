@@ -141,7 +141,7 @@ export function render(days, animated = true) {
   ).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="352" viewBox="0 0 1080 352" role="img" aria-labelledby="title desc">
   <title id="title">MARS · Martian Atlas &amp; Rover Simulator</title>
-  <desc id="desc">${number(total)} samples across ${activeDays} active days, ${days[0].date} through ${days.at(-1).date}. Each sample is one contribution on Chandler’s public GitHub calendar. Brighter squares mark richer deposits.</desc>
+  <desc id="desc">${number(total)} ${total===1?'sample':'samples'} across ${activeDays} active ${activeDays===1?'day':'days'}, ${days[0].date} through ${days.at(-1).date}. Each sample is one contribution on Chandler’s public GitHub calendar. Brighter squares mark richer deposits.</desc>
   <style>
     .drive {transform:translateX(${parked}px)}
     .turn,.dust,.readout text[class^="site"] {opacity:0}
@@ -186,8 +186,12 @@ export function render(days, animated = true) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const pages = process.argv[2] === '--pages';
+  const output = pages ? pathToFileURL(process.cwd() + '/public/') : new URL('../',import.meta.url);
+  // The workflow creates an empty directory. Never overwrite prior Pages output.
+  const options = {flag:pages ? 'wx' : 'w'};
   const days = await publicCalendar();
-  await writeFile(new URL('../mars.svg',import.meta.url), render(days));
-  await writeFile(new URL('../mars-still.svg',import.meta.url), render(days,false));
+  await writeFile(new URL('mars.svg',output), render(days),options);
+  await writeFile(new URL('mars-still.svg',output), render(days,false),options);
   console.log('Rendered',days.length,'days through',days.at(-1).date);
 }

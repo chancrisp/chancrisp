@@ -69,3 +69,9 @@ test('no synthetic counts or dates for a calendar with no activity', () => {
   delete days[0].count;
   assert.throws(()=>render(days),/count/);
 });
+
+test('single sample description uses the singular form', () => {
+  const days = year(365,4,()=>0);
+  days[0] = {...days[0],level:1,count:1};
+  assert.match(render(days,false),/>1 sample across 1 active day,/);
+});

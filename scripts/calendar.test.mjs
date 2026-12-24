@@ -465,9 +465,20 @@ describe('publicCalendar', () => {
     assert.equal(url, 'https://github.com/users/chancrisp/contributions');
     assert.match(options.headers['Accept-Language'], /^en/);
     assert.equal(options.credentials, 'omit');
+    assert.equal(options.redirect, 'error');
     assert.ok(options.signal instanceof AbortSignal);
     assert.ok(!Object.keys(options.headers).some((name) => /^(authorization|cookie)$/i.test(name)));
   });
+
+  for (const n of [0,1]) {
+    it(`accepts a formatted calendar with a yearly total of ${n}`, async t => {
+      const input = days.map(({date},i)=>({date,level:i===0?n:0,count:i===0?n:0}));
+      const html = activityHtml(input)
+        .replaceAll('"', "'").replaceAll(' on ', '\n on  ')
+        .replace('contributions\n in', n===1 ? 'contribution\n in' : 'contributions\n in');
+      assert.deepEqual(await load(t,html).result,input);
+    });
+  }
 
   it('accepts a page generated just before UTC midnight', async (t) => {
     assert.equal((await load(t, activityHtml(days), { now: '2026-12-25T00:05:00Z' }).result).length, 369);
