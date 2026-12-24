@@ -1,0 +1,67 @@
+name: Refresh MARS rover
+
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/**'
+      - '.github/workflows/rover.yml'
+
+permissions: {}
+
+concurrency:
+  group: mars-pages
+  cancel-in-progress: false
+
+jobs:
+  render:
+    if: github.repository == 'chancrisp/chancrisp' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || vars.MARS_PAGES_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Test calendar and rover
+        run: node --test scripts/*.test.mjs
+      - name: Render from the public calendar
+        run: |
+          node scripts/mars.mjs
+          mkdir public
+          cp mars.svg mars-still.svg public/
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree
+          for file in Path('public').glob('*.svg'):
+              svg = ElementTree.parse(file).getroot()
+              cells = svg.find(".//*[@id='calendar']")
+              if cells is None or not 365 <= len(cells) <= 371:
+                  raise ValueError(f'Incomplete calendar in {file}')
+          PY
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: vars.MARS_PAGES_ENABLED == 'true'
+        with:
+          path: public
+
+  publish:
+    needs: render
+    if: vars.MARS_PAGES_ENABLED == 'true'
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -8,42 +8,72 @@ const colors = ['#482a2b','#ad4632','#ed6535','#ffac51','#ffe59b'];
 const start = -74, finish = 1220, speed = 76, dwell = 2.4;
 const drill = 56; // Horizontal offset of the sampling turret from the rover center.
 
+export function mission(days) {
+  let samples = 0, activeDays = 0;
+  for (const {count} of days) {
+    if (!Number.isSafeInteger(count) || count < 0) throw new Error('Invalid sample count');
+    samples += count;
+    if (count) activeDays++;
+  }
+  return {samples,activeDays};
+}
+
 export function layout(days) {
   const offset = new Date(days[0].date).getUTCDay();
   const pitch = Math.min(20, 1060 / Math.ceil((days.length+offset)/7));
-  return days.map(({date, level},i) => ({
-    date, level, x: Math.round(10 + (Math.floor((i+offset)/7)+.5)*pitch),
+  return days.map(({date, level, count},i) => ({
+    date, level, count, x: Math.round(10 + (Math.floor((i+offset)/7)+.5)*pitch),
     y: 211 + 20*((i+offset)%7)
   }));
 }
 
-// Choose bright, well-separated days. Keep the rover on screen while sampling.
+// Always visit the latest deposit. Prioritize rich sites in different weeks.
 export function route(cells) {
-  const chosen = [];
-  for (const cell of cells.filter(c=>c.level && c.x>=124).sort((a,b)=>b.level-a.level || b.y-a.y)) {
-    if (chosen.every(c=>Math.abs(c.x-cell.x)>=128)) chosen.push(cell);
-    if (chosen.length===3) break;
+  const deposits = cells.filter(c=>c.count>0);
+  if (!deposits.length) return [];
+  const chosen = [deposits.pop()];
+  for (const cell of deposits.reverse().sort((a,b)=>b.count-a.count)) {
+    if (chosen.every(c=>Math.abs(c.x-cell.x)>=80)) chosen.push(cell);
+    if (chosen.length===5) break;
   }
-  return chosen.sort((a,b)=>a.x-b.x).map((c,i)=>({
-    ...c, arrival: (c.x-drill-start)/speed+i*dwell
-  }));
+  return chosen.sort((a,b)=>a.x-b.x).map((c,i)=>{
+    const position = c.x-drill;
+    return {...c, position, arrival:(position-start)/speed+i*dwell};
+  });
+}
+
+const number = n => n.toLocaleString('en-US');
+const dateLabel = date => new Date(date).toLocaleDateString('en-US',
+  {month:'short',day:'numeric',timeZone:'UTC'}).toUpperCase();
+
+function reading({date,count},cssClass='') {
+  return `<text class="${cssClass}" x="1056" y="37" text-anchor="end">${dateLabel(date)}<tspan fill="#ffbc6c"> +${number(count)}</tspan></text>`;
 }
 
 function choreography(stops) {
   const duration = (finish-start)/speed+stops.length*dwell;
   // Open in the middle of a traverse. The loop boundary is beyond both edges.
-  const focus = stops.find(c=>c.x>660) || stops.at(-1);
-  const offset = focus ? Math.max(0,focus.arrival-1.35) : 9;
+  const focus = stops.at(-1);
+  const offset = focus && focus.x>235 ? focus.arrival-1.65 : 9;
   const timing = duration.toFixed(3)+'s linear -'+offset.toFixed(3)+'s infinite';
   const pct = t => (100*t/duration).toFixed(3)+'%';
   const positions = [[0,start]];
   let travel = '0%{opacity:1}';
-  let css = '', samples = '';
-  for (const {x,y,arrival:t} of stops) {
+  let css = '', samples = '', readings = '';
+  let latest = '0%{opacity:1}';
+  for (const stop of stops) {
+    const {x,y,arrival:t,position} = stop;
     const name='sample'+x;
-    positions.push([t,x-drill],[t+dwell,x-drill]);
+    positions.push([t,position],[t+dwell,position]);
     travel += pct(t)+'{opacity:0}'+pct(t+dwell)+'{opacity:1}';
     const at = fraction => pct(t+fraction*dwell);
+    if (stop!==focus) {
+      latest += at(0)+'{opacity:0}'+at(1)+'{opacity:1}';
+      readings += reading(stop,'site'+x);
+      css += `
+    @keyframes site${x} {0%,${at(1)},100% {opacity:0} ${at(0)} {opacity:1}}
+    .site${x} {animation:site${x} ${timing};animation-timing-function:step-end}`;
+    }
     css += `
     @keyframes ${name} {
       0%,${at(0)} {opacity:0;transform:scaleY(0)}
@@ -71,6 +101,8 @@ function choreography(stops) {
   const keyframes = rule => positions.map(([time,x])=>pct(time)+'{'+rule(x)+'}').join('');
   // The tread pattern stays fixed while the rear axle uncovers it. Fade before wrap.
   css += `
+    @keyframes latest {${latest}100%{opacity:1}}
+    .latest {animation:latest ${timing};animation-timing-function:step-end}
     @keyframes traverse {${keyframes(x=>'transform:translateX('+x+'px)')}}
     @keyframes imprint {${keyframes(x=>'width:'+(x-start)+'px')}}
     @keyframes erase {0%,${pct(duration-1.35)}{opacity:.85}100%{opacity:0}}
@@ -94,21 +126,26 @@ function choreography(stops) {
     .turn .tire {animation:roll .16s step-end infinite}
     .turn .pose2 {animation-delay:-.12s}
     .turn .pose3 {animation-delay:-.08s}`;
-  return {css,samples};
+  return {css,samples,readings};
 }
 
 export function render(days, animated = true) {
   const cells = layout(days);
-  const {css,samples} = animated ? choreography(route(cells)) : {css:'',samples:''};
-  const grid = cells.map(({x,y,level}) =>
-    `<rect x="${x-8}" y="${y-8}" width="16" height="16" rx="3" fill="${colors[level]}"/>`
+  const {samples:total,activeDays} = mission(days);
+  const stops = route(cells);
+  const latest = stops.at(-1);
+  const parked = Math.max(68, latest?.position ?? 678);
+  const {css,samples,readings} = animated ? choreography(stops) : {css:'',samples:'',readings:''};
+  const grid = cells.map(({x,y,level,count}) =>
+    `<rect x="${x-8}" y="${y-8}" width="16" height="16" rx="3" fill="${colors[level]}"${count ? ' data-count="'+count+'"' : ''}/>`
   ).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="352" viewBox="0 0 1080 352" role="img" aria-labelledby="title desc">
   <title id="title">MARS · Martian Atlas &amp; Rover Simulator</title>
-  <desc id="desc">Perseverance collects samples from Chandler’s public GitHub contribution calendar, ${days[0].date} through ${days.at(-1).date}. Brighter squares mark more activity.</desc>
+  <desc id="desc">${number(total)} samples across ${activeDays} active days, ${days[0].date} through ${days.at(-1).date}. Each sample is one contribution on Chandler’s public GitHub calendar. Brighter squares mark richer deposits.</desc>
   <style>
-    .drive {transform:translateX(678px)}
-    .turn,.dust {opacity:0}
+    .drive {transform:translateX(${parked}px)}
+    .turn,.dust,.readout text[class^="site"] {opacity:0}
+    .readout {font:bold 25px ui-monospace,Consolas,monospace;fill:#fff2d5;letter-spacing:.5px}
     ${animated ? '@media (prefers-reduced-motion:no-preference) {'+css+'}' : ''}
   </style>
   <defs>
@@ -118,13 +155,20 @@ export function render(days, animated = true) {
     </pattern>
   </defs>
   <g clip-path="url(#frame)">
-    ${valley()}
+    ${valley(cells)}
     ${animated ? `<g opacity="0" class="meteor">
       <path stroke="#ffcca0" stroke-width="2" opacity=".5" d="M786 23l42 -15"/>
       <path stroke="#fff5ca" stroke-width="3" d="M786 23l12 -4"/>
     </g>` : ''}
-    <rect class="trail" x="${start-45}" y="189" width="${678-start}" height="6" fill="url(#tread)" opacity=".85"/>
+    <rect class="trail" x="${start-45}" y="189" width="${parked-start}" height="6" fill="url(#tread)" opacity=".85"/>
     <g id="calendar">${grid}</g>
+    ${latest ? `<rect x="${latest.x-9}" y="${latest.y-9}" width="18" height="18" rx="4" stroke="#ffd08b" stroke-width="2" fill="none"/>` : ''}
+    <g class="readout">
+      <path fill="#ffb35f" d="M24 19h16v4h4v10h-4v4H24v-4h-4V23h4z"/>
+      <path fill="#ffe5a5" d="M24 19h12v4h-8v6h-8v-6h4z"/>
+      <text x="56" y="37">${number(total)} ${total===1?'SAMPLE':'SAMPLES'}<tspan fill="#dfb5a6"> / 1 YR</tspan></text>
+      ${latest ? reading(latest,'latest') : ''}${readings}
+    </g>
     ${samples}
     <g class="drive">
       <g transform="translate(0 188)">

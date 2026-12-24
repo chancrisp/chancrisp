@@ -1,5 +1,5 @@
 // Valles Marineris at sunset. Draw the landscape at half resolution.
-export function valley() {
+export function valley(cells) {
   let seed = 416;
   const roll = n => {
     seed = Math.imul(1664525,seed) + 1013904223 >>> 0;
@@ -34,9 +34,10 @@ export function valley() {
   for(let i=0;i<93;i++) {
     const x=roll(540),y=roll(43);
     if(Math.abs(x-153)<77 && y>18) continue;
-    box(x,y,1,1,['9e7576','83515d','da9981','fff4c7'][roll(4)]);
+    const color=['9e7576','83515d','da9981','fff4c7'][roll(4)];
+    if(y>22 || (x>195 && x<420)) box(x,y,1,1,color);
   }
-  for (const [x,y] of [[58,16],[265,24],[431,10],[338,34]]) {
+  for (const [x,y] of [[68,27],[265,24],[412,10],[338,34]]) {
     box(x-1,y,3,1,'ce8982'); box(x,y-1,1,3,'ce8982'); box(x,y,1,1,'fff7d6');
   }
   // The pale sun, with thin bands of airborne dust.
@@ -71,6 +72,11 @@ export function valley() {
   ridge([[0,45],[67,56],[85,61],[96,70],[122,71],[149,77],[170,74],[199,71],[218,64],[237,65],[249,57],[253,45],[270,45],[272,54],[278,55],[282,43],[285,44],[288,54],[310,62],[340,66],[366,59],[392,63],[426,54],[540,40]],'af4534','e7713d','973632');
   ridge([[0,33],[30,37],[36,41],[48,44],[54,57],[66,64],[84,72],[99,74],[121,79],[183,80],[210,76],[217,70],[224,70],[227,66],[230,70],[239,73],[275,77],[300,71],[309,66],[318,66],[323,63],[347,63],[365,71],[408,68],[435,62],[446,53],[451,52],[453,36],[463,36],[464,47],[474,48],[479,30],[506,30],[508,43],[540,35]],'7d2d2b','be4a2b','652632');
   ridge([[0,25],[17,26],[20,37],[25,37],[28,50],[37,54],[40,61],[66,76],[106,82],[196,83],[230,80],[254,78],[299,82],[352,77],[395,79],[419,76],[452,68],[472,61],[480,56],[491,54],[496,42],[513,40],[517,17],[540,16]],'431d28','943128','311925',3);
+  // A foreground ridge follows weekly activity. Log scaling keeps small weeks visible.
+  const weeks = new Map();
+  for (const {x,count} of cells) weeks.set(x,(weeks.get(x)||0)+count);
+  const peaks = Array.from(weeks, ([x,n])=>[Math.round(x/2),82-Math.round(Math.log2(1+n)*3)]);
+  ridge([[0,82],...peaks,[540,82]],'6f2725','d3542b','4c1c24');
   // Floor of the valley, winding sand banks, foreground basalt.
   box(0,83,540,12,'9c392a');
   box(46,83,331,1,'f88343'); box(82,84,194,1,'cf542b');

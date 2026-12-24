@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCalendar } from './calendar.mjs';
+import { parseCalendar, parseActivity, publicCalendar } from './calendar.mjs';
 
 const DAY_MS = 86_400_000;
 
@@ -353,4 +353,142 @@ describe('parseCalendar', () => {
       assert.throws(() => parseCalendar(html));
     });
   });
+});
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+  'August', 'September', 'October', 'November', 'December'];
+
+function tooltipText({ date, count }) {
+  const [, month, day] = date.split('-').map(Number);
+  const suffix = day >= 11 && day <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[day % 10] ?? 'th');
+  const amount = count === 0 ? 'No' : count.toLocaleString('en-US');
+  return `${amount} contribution${count === 1 ? '' : 's'} on ${MONTHS[month - 1]} ${day}${suffix}.`;
+}
+
+const COUNTS = [0, 1, 7, 42, 1234];
+
+function activityDays(startDate = '2025-12-21', count = 369) {
+  return generateDays(startDate, count).map((day) => ({ ...day, count: COUNTS[day.level] }));
+}
+
+// Mirrors the live fragment: each cell is followed by its own tool-tip.
+function activityHtml(days, { from = days[0].date, to = days.at(-1).date, total, cell, tip } = {}) {
+  const sum = total ?? days.reduce((acc, day) => acc + day.count, 0).toLocaleString('en-US');
+  const body = deterministicShuffle(days.map((day, index) => {
+    const id = `contribution-day-component-${index % 7}-${Math.floor(index / 7)}`;
+    const text = `<tool-tip id="tooltip-${index}" for="${id}" class="sr-only">${tooltipText(day)}</tool-tip>`;
+    return (cell?.(renderDayCell(day, index), index) ?? renderDayCell(day, index)) +
+      (tip?.(text, index) ?? text);
+  })).join('\n');
+  return `<h2>\n ${sum}\n contributions\n in the last year</h2>
+    <div data-from="${from} 00:00:00 UTC" data-to="${to} 23:59:59 UTC"><table>${body}</table></div>`;
+}
+
+describe('parseActivity', () => {
+  const days = activityDays();
+  const at = (target, change) => (text, index) => (index === target ? change(text) : text);
+
+  it('returns chronological exact counts, including none, one and thousands', () => {
+    assert.deepEqual(parseActivity(activityHtml(days)), days);
+    assert.deepEqual([...new Set(days.map((day) => day.count))], COUNTS);
+  });
+
+  it('leaves parseCalendar level-only for the same markup', () => {
+    assert.deepEqual(parseCalendar(activityHtml(days)), days.map(({ date, level }) => ({ date, level })));
+  });
+
+  it('accepts a tool-tip whose for attribute comes first', () => {
+    const html = activityHtml(days).replace(/<tool-tip (id="[^"]*") (for="[^"]*")/g, '<tool-tip $2 $1');
+    assert.deepEqual(parseActivity(html), days);
+  });
+
+  const brokenTips = {
+    'missing tool-tip': () => '',
+    'duplicate tool-tip': (text) => text + text,
+    'tool-tip for an unknown day': (text) => text + text.replace(/for="[^"]*"/, 'for="contribution-day-component-9-99"'),
+    'unclosed tool-tip': (text) => text.replace('</tool-tip>', ''),
+    'empty text': (text) => text.replace(/>[^<]*</, '><'),
+    'date of another day': (text) => text.replace(/ on .*?\./, ' on July 4th.'),
+    'non-English text': (text) => text.replace(/>[^<]*</, '>7 Beiträge am 23. Dezember.<'),
+  };
+  for (const [name, change] of Object.entries(brokenTips)) {
+    it(`throws on ${name}`, () => {
+      assert.throws(() => parseActivity(activityHtml(days, { tip: at(2, change) })), /tool-tip/);
+    });
+  }
+
+  for (const amount of ['0', '-7', '7.5', '07', '1,23', '12,34', '1,2345', 'Some', '']) {
+    it(`throws on malformed count ${JSON.stringify(amount)}`, () => {
+      const tip = at(2, (text) => text.replace('>7 ', `>${amount} `));
+      assert.throws(() => parseActivity(activityHtml(days, { tip })), /tool-tip/);
+    });
+  }
+
+  it('throws on wrong plurals', () => {
+    for (const [index, from, to] of [[1, 'contribution ', 'contributions '], [2, 'contributions ', 'contribution ']]) {
+      const tip = at(index, (text) => text.replace(from, to));
+      assert.throws(() => parseActivity(activityHtml(days, { tip })), /tool-tip/);
+    }
+  });
+
+  it('throws when the count and level disagree about activity', () => {
+    for (const [index, count] of [[0, 3], [4, 0]]) {
+      const changed = days.map((day, i) => (i === index ? { ...day, count } : day));
+      assert.throws(() => parseActivity(activityHtml(changed)), /level/);
+    }
+  });
+
+  it('throws on missing or duplicate cell ids', () => {
+    for (const id of ['', 'id="contribution-day-component-0-0"']) {
+      const cell = at(8, (text) => text.replace(/\bid="[^"]*"/, id));
+      assert.throws(() => parseActivity(activityHtml(days, { cell })), /id/);
+    }
+  });
+
+  it('throws on a missing day', () => {
+    assert.throws(() => parseActivity(activityHtml(days.toSpliced(100, 1))), /Missing or duplicate/);
+  });
+});
+
+describe('publicCalendar', () => {
+  const days = activityDays();
+  const load = (t, html, { now = '2026-12-24T17:00:00Z', status = 200 } = {}) => {
+    t.mock.timers.enable({ apis: ['Date'], now: new Date(now) });
+    const fetched = t.mock.method(globalThis, 'fetch', async () => new Response(html, { status }));
+    return { fetched, result: publicCalendar() };
+  };
+
+  it('requests the public English page without credentials and returns counts', async (t) => {
+    const { fetched, result } = load(t, activityHtml(days));
+    assert.deepEqual(await result, days);
+    const [url, options] = fetched.mock.calls[0].arguments;
+    assert.equal(url, 'https://github.com/users/chancrisp/contributions');
+    assert.match(options.headers['Accept-Language'], /^en/);
+    assert.equal(options.credentials, 'omit');
+    assert.ok(options.signal instanceof AbortSignal);
+    assert.ok(!Object.keys(options.headers).some((name) => /^(authorization|cookie)$/i.test(name)));
+  });
+
+  it('accepts a page generated just before UTC midnight', async (t) => {
+    assert.equal((await load(t, activityHtml(days), { now: '2026-12-25T00:05:00Z' }).result).length, 369);
+  });
+
+  const rejected = {
+    'a missing leading day': [activityHtml(days.slice(1), { from: days[0].date }), /range/],
+    'a missing trailing day': [activityHtml(days.slice(0, -1), { to: days.at(-1).date }), /range/],
+    'no declared range': [activityHtml(days).replace(/data-(from|to)="[^"]*"/g, ''), /range/],
+    'a total that differs from the days': [activityHtml(days, { total: '1,813' }), /total/],
+    'no yearly total': [activityHtml(days).replace(/<h2>[^]*<\/h2>/, ''), /total/],
+  };
+  for (const [name, [html, error]] of Object.entries(rejected)) {
+    it(`rejects ${name}`, (t) => assert.rejects(load(t, html).result, error));
+  }
+
+  it('rejects stale and future pages', async (t) => {
+    await assert.rejects(load(t, activityHtml(days), { now: '2026-12-26T00:00:00Z' }).result, /stale/);
+    t.mock.timers.reset();
+    await assert.rejects(load(t, activityHtml(days), { now: '2026-12-22T23:00:00Z' }).result, /stale/);
+  });
+
+  it('rejects HTTP errors', (t) => assert.rejects(load(t, 'busy', { status: 429 }).result, /HTTP 429/));
 });
