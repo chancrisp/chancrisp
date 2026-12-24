@@ -1,6 +1,7 @@
-import {writeFile} from 'node:fs/promises';
+import {readdir, writeFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {publicCalendar} from './calendar.mjs';
+import {ActivityUnavailable, buildActivity} from './activity.mjs';
 import {valley} from './valley.mjs';
 import {rover} from './rover.mjs';
 
@@ -189,9 +190,23 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const pages = process.argv[2] === '--pages';
   const output = pages ? pathToFileURL(process.cwd() + '/public/') : new URL('../',import.meta.url);
   // The workflow creates an empty directory. Never overwrite prior Pages output.
+  if (pages && (await readdir(output)).length) throw new Error('The public directory must be empty');
   const options = {flag:pages ? 'wx' : 'w'};
   const days = await publicCalendar();
-  await writeFile(new URL('mars.svg',output), render(days),options);
-  await writeFile(new URL('mars-still.svg',output), render(days,false),options);
+  // Never publish malformed data. During REST outages the independent public
+  // calendar still drives both images and the site can use its dated event copy.
+  const files = {'mars.svg':render(days), 'mars-still.svg':render(days,false)};
+  if (pages) {
+    const feed = await buildActivity(days).catch(error => {
+      if (!(error instanceof ActivityUnavailable)) throw error;
+      console.warn('::warning::Public project activity unavailable. Publishing calendar only.');
+      return {version:1, generatedAt:new Date().toISOString(), days,
+        projects:{kiln:[],riftborn:[]}, calendarOnly:true};
+    });
+    files['activity.json'] = JSON.stringify(feed)+'\n';
+  }
+  for (const [name,content] of Object.entries(files)) {
+    await writeFile(new URL(name,output),content,options);
+  }
   console.log('Rendered',days.length,'days through',days.at(-1).date);
 }

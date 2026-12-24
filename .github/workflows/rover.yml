@@ -37,17 +37,22 @@ jobs:
           mkdir public
           node scripts/mars.mjs --pages
           python3 - <<'PY'
+          import json
           from pathlib import Path
           from xml.etree import ElementTree
           files = sorted(Path('public').iterdir())
-          if [file.name for file in files] != ['mars-still.svg', 'mars.svg']:
-              raise ValueError('Expected only the two freshly rendered rover images')
+          if [file.name for file in files] != ['activity.json', 'mars-still.svg', 'mars.svg']:
+              raise ValueError('Expected only the freshly built activity feed and two rover images')
           for file in files:
               if file.is_symlink() or not file.is_file():
                   raise ValueError(f'Unexpected output type for {file}')
+          feed = json.loads(Path('public/activity.json').read_text(encoding='utf-8'))
+          if feed['version'] != 1 or set(feed['projects']) != {'kiln', 'riftborn'}:
+              raise ValueError('Unexpected activity feed')
+          for file in files[1:]:
               svg = ElementTree.parse(file).getroot()
               cells = svg.find(".//*[@id='calendar']")
-              if cells is None or not 365 <= len(cells) <= 371:
+              if cells is None or not 365 <= len(cells) <= 371 or len(cells) != len(feed['days']):
                   raise ValueError(f'Incomplete calendar in {file}')
           PY
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

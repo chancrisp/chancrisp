@@ -2,10 +2,10 @@
 
 I make software, games, and simulations.
 
-<a href="https://chandlercrisp.com/">
+<a href="https://chandlercrisp.com/mission/">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="https://chancrisp.github.io/chancrisp/mars-still.svg">
-    <img src="https://chancrisp.github.io/chancrisp/mars.svg" alt="Visit my portfolio — MARS rover collecting samples from my GitHub contributions" width="100%">
+    <img src="https://chancrisp.github.io/chancrisp/mars.svg" alt="Drive the MARS rover through my GitHub contribution history" width="100%">
   </picture>
 </a>
 
